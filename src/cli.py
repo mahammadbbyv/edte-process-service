@@ -1,8 +1,12 @@
 import argparse
+import json
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from src.config import Settings
 from src.graph.store import Store
+from src.models.domain import ActorURN, ResourceURN
 from src.services.ingest import read_events, sorted_batches
 
 
@@ -14,9 +18,16 @@ def main() -> None:
     ingest.add_argument("--batch-size", type=int, default=5000)
     inspect = sub.add_parser("inspect-trace")
     inspect.add_argument("--trace-id", required=True)
+    writes = sub.add_parser("inspect-writes", help="Find recorded writes and current WRITE grants")
+    writes.add_argument("--actor-urn", required=True, type=TypeAdapter[str](ActorURN).validate_python)
+    writes.add_argument("--resource-urn", required=True, type=TypeAdapter[str](ResourceURN).validate_python)
     args = parser.parse_args()
     db = Store.connect(Settings())
     try:
+        if args.command == "inspect-writes":
+            records = db.inspect_writes(args.actor_urn, args.resource_urn)
+            print(json.dumps([record.model_dump(mode="json") for record in records], indent=2))
+            return
         db.initialize()
         if args.command == "ingest-logs":
             received = inserted = 0

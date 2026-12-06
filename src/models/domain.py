@@ -66,3 +66,15 @@ class Bottleneck(BaseModel):
     to_action: str
     elapsed_ms: int
     threshold_ms: float
+
+
+class WriteEvidence(BaseModel):
+    actor_urn: ActorURN
+    resource_urn: ResourceURN
+    step_urn: str
+    trace_id: TraceId
+    step_index: int
+    action: str
+    timestamp: AwareDatetime
+    system_urn: SystemURN
+    write_grant_roles: list[str]

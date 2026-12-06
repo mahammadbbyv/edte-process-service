@@ -1,6 +1,6 @@
 # EDTE Process Trace Service
 
-This Team 3 service turns event logs into ordered process traces in Neo4j. It exposes two CLI commands and four FastAPI endpoints for loading events, reading traces, spotting repeated actions, and measuring slow transitions.
+This Team 3 service turns event logs into ordered process traces in Neo4j. It exposes three CLI commands and four FastAPI endpoints for loading events, reading traces, spotting repeated actions, and measuring slow transitions.
 
 ## Run the five-event demo
 
@@ -42,6 +42,28 @@ curl -fsS "$base/metrics/bottlenecks?percentile=95"
 - To ingest over HTTP instead, use `POST /api/v1/process/ingest` with a JSON array of events. Each event uses the seven fields in the [sample CSV header](examples/events.csv). Send JSON, not the CSV file itself.
 
 Stop the demo with `docker compose down`. The Neo4j volume is preserved, so an import after restarting can report duplicates.
+
+## Trace invoice writes across team modules
+
+After starting the local demo stack, load the synthetic invoice catalogue and role grants,
+then import the events. The fixture uses the shared Team 1 and Team 2 URNs and relationships.
+Apply it to your local demo database. A shared course database should use the other teams’
+own records.
+
+```bash
+docker compose exec -T neo4j sh -c 'cypher-shell -u neo4j -p "${NEO4J_AUTH#*/}"' < examples/cross-module.cypher
+docker compose exec -T api python -m src.cli ingest-logs --file examples/events.csv
+docker compose exec -T api python -m src.cli inspect-writes --actor-urn urn:actor:intern_bob --resource-urn urn:resource:billing_db:table:invoices
+```
+
+The read-only query returns one observed write in the sample. Bob wrote to the invoice table at
+step 1 of trace `tx_9801`. His assigned `billing_intern` role inherits the `invoice_writer`
+role, which grants `WRITE` on that table. The other actor’s write and Bob’s two reads are
+excluded. Repeating the seed and import preserves this single result.
+
+Each result includes its step URN, timestamp, action, execution system and the roles granting
+`WRITE` on the resource in the current graph. A recorded write can have an empty role list.
+Historical permission at execution time and violations of written policy require additional evidence.
 
 ## Run the checks
 

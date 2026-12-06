@@ -8,7 +8,7 @@ from neo4j import Driver, GraphDatabase, ManagedTransaction
 from pydantic import Field
 
 from src.config import Settings
-from src.models.domain import Bottleneck, Event, Loop, Step, Summary
+from src.models.domain import Bottleneck, Event, Loop, Step, Summary, WriteEvidence
 from src.services.ingest import TraceState, mutates, plan_steps
 
 EventBatch = Annotated[list[Event], Field(min_length=1, max_length=50_000)]
@@ -61,6 +61,23 @@ RETURN s.urn AS urn, s.trace_id AS trace_id, s.step_index AS step_index,
        s.order_stamp AS timestamp, s.duration_ms AS duration_ms, s.action AS action,
        a.urn AS actor_urn, sys.urn AS system_urn, r.urn AS resource_urn
 ORDER BY step_index
+"""
+
+WRITE_EVIDENCE = """
+MATCH (actor:Actor {urn: $actor}), (resource:Resource {urn: $resource})
+CALL {
+    WITH actor, resource
+    MATCH (actor)-[:ASSIGNED_TO]->(:Role)-[:INHERITS_FROM*0..]->(role:Role)
+          -[:GRANTS {action: 'WRITE'}]->(resource)
+    WITH DISTINCT role.urn AS grant_role ORDER BY grant_role
+    RETURN collect(grant_role) AS write_grant_roles
+}
+MATCH (actor)-[:PERFORMED]->(step:ProcessStep)-[:MUTATES]->(resource)
+MATCH (step)-[:EXECUTES_ON]->(system:System)
+RETURN actor.urn AS actor_urn, resource.urn AS resource_urn, step.urn AS step_urn,
+       step.trace_id AS trace_id, step.step_index AS step_index, step.action AS action,
+       step.order_stamp AS timestamp, system.urn AS system_urn, write_grant_roles
+ORDER BY timestamp, trace_id, step_index
 """
 
 LOOPS = """
@@ -138,6 +155,11 @@ class Store:
     def trace(self, trace: str) -> list[Step]:
         with self.driver.session(database=self.database) as session:
             return [Step.model_validate(r.data()) for r in session.run(TRACE, trace=trace)]
+
+    def inspect_writes(self, actor: str, resource: str) -> list[WriteEvidence]:
+        with self.driver.session(database=self.database, default_access_mode="READ") as session:
+            records = session.run(WRITE_EVIDENCE, actor=actor, resource=resource)
+            return [WriteEvidence.model_validate(record.data()) for record in records]
 
     def loops(self) -> list[Loop]:
         with self.driver.session(database=self.database) as session:
