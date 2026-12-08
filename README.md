@@ -65,6 +65,23 @@ Each result includes its step URN, timestamp, action, execution system and the r
 `WRITE` on the resource in the current graph. A recorded write can have an empty role list.
 Historical permission at execution time and violations of written policy require additional evidence.
 
+## Benchmark the 10,000-event import
+
+With Docker running and the development dependencies installed, run the benchmark on a fresh
+Neo4j 5.26 Community container:
+
+```bash
+python -m pytest -q -s tests/integration/test_ingest_benchmark.py
+```
+
+The input is a deterministic CSV of 100 interleaved traces with 100 events each, written in
+reverse timestamp order within each trace. The 15-second target applies to the first
+`ingest-logs` CLI invocation, including process startup, schema checks, parsing, sorting and both
+5,000-event transaction commits. Container startup, fixture generation, graph verification and
+replay are timed separately or excluded. The test reimports the same CSV and checks the graph
+after both imports, including 10,000 steps, 9,900 chronological `PRECEDES` links and 30,000
+actor, system and resource links.
+
 ## Run the checks
 
 Use Python 3.11 or newer in a virtual environment. The integration tests also require a running Docker daemon.
