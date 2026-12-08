@@ -82,6 +82,11 @@ replay are timed separately or excluded. The test reimports the same CSV and che
 after both imports, including 10,000 steps, 9,900 chronological `PRECEDES` links and 30,000
 actor, system and resource links.
 
+On 8 December 2026, the initial import took **7.304 seconds** (1,369 events/s) on a
+GitHub-hosted Ubuntu runner with Python 3.12. Replay took 1.450 seconds, reported all
+10,000 rows as duplicates and inserted zero steps. Both graph checks passed.
+[Benchmark run and test output](https://github.com/mahammadbbyv/edte-process-service/actions/runs/48085010454/job/147543040217)
+
 ## Run the checks
 
 Use Python 3.11 or newer in a virtual environment. The integration tests also require a running Docker daemon.
